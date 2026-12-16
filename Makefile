@@ -1,7 +1,7 @@
 # Makefile for the Agentic Platform
 # Run `make help` to see available commands
 
-.PHONY: help install test test-unit test-cov lint security labs clean dev\:envsetup
+.PHONY: help install test test-unit test-integ test-integ-db test-evals test-cov lint security labs clean dev\:envsetup
 
 PORT ?= 8080
 
@@ -14,13 +14,19 @@ help:
 	@echo ""
 	@echo "Setup & Testing:"
 	@echo "  make install              Install dependencies"
-	@echo "  make test                 Run local tests (live test skipped)"
-	@echo "  make test LIVE=1          Run local tests, start chat dependencies and agent, then smoke-test Bedrock"
-	@echo "  AWS_PROFILE=default AWS_REGION=us-west-2 make test LIVE=1 WITH_BEDROCK_TEMP_API_KEY=1"
-	@echo "                            Also generate a temporary Bedrock key and reload LiteLLM"
-	@echo "  make test LIVE=1 PORT=8081 Use another local agent port"
+	@echo "  make test                 Run local tests (live e2e tests excluded)"
+	@echo "  make test-integ           Start chat dependencies and agent, then smoke-test Bedrock"
+	@echo "  # AWS_PROFILE=default AWS_REGION=us-west-2 make test-integ WITH_BEDROCK_TEMP_API_KEY=1"
+	@echo "                            Defaults: AWS_PROFILE=default, AWS_REGION=us-west-2, fresh temporary Bedrock key"
+	@echo "  AWS_PROFILE=my-profile AWS_REGION=us-east-1 make test-integ"
+	@echo "                            Override the AWS profile and region"
+	@echo "  make test-integ WITH_BEDROCK_TEMP_API_KEY=0   Reuse existing credentials"
+	@echo "  make test-integ PORT=8081  Use another local agent port"
 	@echo "                            Test-started agents and containers are cleaned up automatically"
+	@echo "  make test-evals           Evaluate arithmetic answers with the same startup and cleanup"
+	@echo "  # AWS_PROFILE=default AWS_REGION=us-west-2 make test-evals WITH_BEDROCK_TEMP_API_KEY=1"
 	@echo "  make test-unit            Run unit tests only"
+	@echo "  make test-integ-db        Test memory scoping against a running, migrated Postgres"
 	@echo "  make test-cov             Run tests with coverage"
 	@echo "  make lint                 Run linter"
 	@echo "  make security             Run gitleaks"
@@ -56,23 +62,39 @@ install:
 
 # Local tests require no running services:
 #   make test
-# Start Docker first, then run local tests and an automatically managed live test:
-#   make test LIVE=1
-# Generate a fresh temporary Bedrock key using your host AWS credentials:
-#   AWS_PROFILE=default AWS_REGION=us-west-2 make test LIVE=1 WITH_BEDROCK_TEMP_API_KEY=1
-# Override the agent model or port when the runner starts a new agent:
-#   AGENTIC_CHAT_MODEL_ID=amazon.ergo-1.0 make test LIVE=1 PORT=8081
-# A healthy existing agent is reused. Test-started agents and containers are cleaned up.
-# A stack started entirely by the test is shut down with make dev:deps-stop.
-# Services already running before the test are preserved, along with data volumes.
 test:
-	LIVE=0 uv run pytest
-ifeq ($(LIVE),1)
-	uv run python scripts/run_live_tests.py --port "$(PORT)" $(if $(filter 1,$(WITH_BEDROCK_TEMP_API_KEY)),--with-bedrock)
-endif
+	uv run pytest
 
 test-unit:
 	uv run pytest tests/unit/
+
+# Start Docker first, then run the automatically managed live chat integration test:
+#   make test-integ
+#   AWS_PROFILE=default AWS_REGION=us-west-2 make test-integ WITH_BEDROCK_TEMP_API_KEY=1
+# Defaults to AWS_PROFILE=default, AWS_REGION=us-west-2, and a fresh temporary key.
+# Your selected AWS profile must have valid host credentials.
+# Override the AWS profile and region:
+#   AWS_PROFILE=my-profile AWS_REGION=us-east-1 make test-integ
+# Reuse existing credentials without generating a new key:
+#   make test-integ WITH_BEDROCK_TEMP_API_KEY=0
+# Override the agent model or port when the runner starts a new agent:
+#   AGENTIC_CHAT_MODEL_ID=amazon.ergo-1.0 make test-integ PORT=8081
+# A healthy existing agent is reused. Test-started agents and containers are cleaned up.
+# A stack started entirely by the test is shut down with make dev:deps-stop.
+# Services already running before the test are preserved, along with data volumes.
+test-integ test-evals: export AWS_PROFILE ?= default
+test-integ test-evals: export AWS_REGION ?= us-west-2
+test-integ test-evals: WITH_BEDROCK_TEMP_API_KEY ?= $(if $(strip $(AGENTIC_CHAT_BASE_URL)),0,1)
+test-integ:
+	uv run python scripts/run_live_tests.py --port "$(PORT)" $(if $(filter 1,$(WITH_BEDROCK_TEMP_API_KEY)),--with-bedrock)
+
+# Evaluate the answer to "What is 17 times 23?" against 391:
+#   make test-evals
+#   AWS_PROFILE=default AWS_REGION=us-west-2 make test-evals WITH_BEDROCK_TEMP_API_KEY=1
+# Uses the same AWS defaults, PORT override, and automatic cleanup as test-integ.
+# Overwrites tests/evals/reports/evals.xml and evals.log with the latest results.
+test-evals:
+	uv run python scripts/run_live_tests.py --evals --port "$(PORT)" $(if $(filter 1,$(WITH_BEDROCK_TEMP_API_KEY)),--with-bedrock)
 
 # Real-Postgres integration tests. Needs a migrated local Postgres (make dev:deps && uv run alembic upgrade head).
 # --confcutdir skips tests/conftest.py, which mocks the database drivers.

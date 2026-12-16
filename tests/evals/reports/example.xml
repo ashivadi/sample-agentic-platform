@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Illustrative passing report with synthetic timing and no host information. -->
+<testsuites name="pytest tests">
+  <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="1.000">
+    <testcase classname="tests.evals.test_agentic_chat_arithmetic" name="test_arithmetic_answers" time="1.000" />
+  </testsuite>
+</testsuites>

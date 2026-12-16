@@ -166,21 +166,36 @@ curl --fail-with-body http://localhost:8080/invoke \
 
 To run the local test suite, use `make test`. Tests for the absent `diy_agent` and `pydanticai_agent` implementations are skipped until those packages are available again.
 
-With Docker running, use the same command to run local tests and automatically start the services needed for a live Bedrock smoke test:
+With Docker running and valid host AWS credentials, use `make test-integ` to automatically start the services needed for a live chat integration test against Bedrock. It defaults to AWS profile `default`, region `us-west-2`, and generating a fresh temporary Bedrock key:
 
 ```bash
-make test LIVE=1
+make test-integ
+# AWS_PROFILE=default AWS_REGION=us-west-2 make test-integ WITH_BEDROCK_TEMP_API_KEY=1
 
-# Also generate a fresh temporary Bedrock key from your host AWS credentials, if above fails due to creds
-AWS_PROFILE=default AWS_REGION=us-west-2 make test LIVE=1 WITH_BEDROCK_TEMP_API_KEY=1
+# Override the AWS profile and region
+# AWS_PROFILE=my-profile AWS_REGION=us-east-1 make test-integ
+
+# Reuse existing credentials without generating a new key
+# make test-integ WITH_BEDROCK_TEMP_API_KEY=0
 
 # Use another model and port for an agent started by the test runner
-AGENTIC_CHAT_MODEL_ID=amazon.ergo-1.0 make test LIVE=1 PORT=8081
+# AGENTIC_CHAT_MODEL_ID=amazon.ergo-1.0 make test-integ PORT=8081
 ```
 
-Local tests run first. If they pass, the runner creates any missing env files, optionally generates the temporary key, starts Postgres, Redis, and LiteLLM, and waits for LiteLLM readiness. Generating a new key also recreates LiteLLM so it loads the refreshed credentials. The runner reuses a healthy agent at `http://localhost:8080` or starts one using the configured model and `PORT`. It checks `/health` and `/invoke` and requires working Bedrock credentials in LiteLLM.
+Run `make test` for the local suite and `make test-integ` for the live chat integration test. The integration runner creates any missing env files, generates the temporary key by default, starts Postgres, Redis, and LiteLLM, and waits for LiteLLM readiness. Generating a new key also recreates LiteLLM so it loads the refreshed credentials. The runner reuses a healthy agent at `http://localhost:8080` or starts one using the configured model and `PORT`. It checks `/health` and `/invoke` and requires working Bedrock credentials in LiteLLM.
 
-After success, failure, or interruption, the runner stops its agent and stops and removes the Compose containers it started. A stack started entirely by the test is shut down with `make dev:deps-stop`. Services that were already running before the test stay running, and named data volumes are preserved. Set `AGENTIC_CHAT_BASE_URL` to test an existing endpoint directly, with its services and credentials already configured. The live test is skipped during a normal `make test` run.
+After success, failure, or interruption, the runner stops its agent and stops and removes the Compose containers it started. A stack started entirely by the test is shut down with `make dev:deps-stop`. Services that were already running before the test stay running, and named data volumes are preserved. Set `AGENTIC_CHAT_BASE_URL` to test an existing endpoint directly, with its services and credentials already configured. Key generation defaults to disabled for an existing endpoint. Pytest excludes tests marked `e2e` by default, and `make test-integ` explicitly selects the live test using that marker.
+
+To evaluate answer correctness, run the arithmetic eval using the same automatic startup, AWS defaults, and cleanup:
+
+```bash
+make test-evals
+# AWS_PROFILE=default AWS_REGION=us-west-2 make test-evals WITH_BEDROCK_TEMP_API_KEY=1
+```
+
+The initial case in `tests/evals/arithmetic.jsonl` asks "What is 17 times 23?" and checks for the number `391` in the assistant's answer. The pytest eval lives alongside the dataset in `tests/evals/test_agentic_chat_arithmetic.py` and is excluded from the default local suite through its `e2e` marker.
+
+Each pytest run through `make test-evals` overwrites `tests/evals/reports/evals.xml` with JUnit test outcomes and failure details, and `evals.log` with the question, expected answer, actual answer, and PASS or FAIL result. These generated reports are ignored by the root `.gitignore`. The examples `tests/evals/reports/example.xml` and `tests/evals/reports/example_evals.log` illustrate passing results, with the example log taken from a mocked HTTP response. These files contain eval test logs; the separate agent process logs are not included.
 
 To try the MCP server as well, run this from the repository root in another terminal:
 

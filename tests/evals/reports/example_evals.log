@@ -1,0 +1,3 @@
+# Illustrative passing eval log from a mocked HTTP response, not a live model run.
+INFO     httpx:_client.py:1025 HTTP Request: POST http://report-probe.invalid/invoke "HTTP/1.1 200 OK"
+INFO     test_agentic_chat_arithmetic:test_agentic_chat_arithmetic.py:47 Question: 'What is 17 times 23?' | Expected: '391' | Answer: '391' | Result: PASS

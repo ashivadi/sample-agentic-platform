@@ -1,4 +1,4 @@
-"""Smoke-test the running agent, LiteLLM, and Bedrock with make test LIVE=1."""
+"""Smoke-test the running agent, LiteLLM, and Bedrock with make test-integ."""
 
 import os
 
@@ -9,7 +9,6 @@ from agentic_platform.core.models.api_models import AgenticResponse
 
 
 @pytest.mark.e2e
-@pytest.mark.skipif(os.environ.get("LIVE") != "1", reason="Enable live smoke testing with make test LIVE=1")
 def test_agentic_chat_live():
     base_url = os.environ.get("AGENTIC_CHAT_BASE_URL", "http://localhost:8080")
     with httpx.Client(base_url=base_url, timeout=120, trust_env=False) as client:

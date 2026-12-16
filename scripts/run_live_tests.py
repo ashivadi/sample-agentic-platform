@@ -1,4 +1,4 @@
-"""Start local chat dependencies and run the opt-in live smoke test."""
+"""Start local chat dependencies and run live smoke tests or arithmetic evals."""
 
 import argparse
 import os
@@ -35,11 +35,22 @@ def wait_until_ready(url: str, *, headers=None, process=None) -> None:
     raise RuntimeError(f"Timed out waiting for {url} ({last_status}). Check the service logs.")
 
 
-def run_smoke_test(base_url: str) -> int:
+def run_pytest(base_url: str, test_path: str) -> int:
     test_env = os.environ.copy()
-    test_env.update(LIVE="1", AGENTIC_CHAT_BASE_URL=base_url)
+    test_env["AGENTIC_CHAT_BASE_URL"] = base_url
+    command = [sys.executable, "-m", "pytest", "-m", "e2e", test_path]
+    if test_path == "tests/evals":
+        reports = ROOT_DIR / "tests" / "evals" / "reports"
+        reports.mkdir(parents=True, exist_ok=True)
+        command.extend([
+            f"--junitxml={reports / 'evals.xml'}",
+            f"--log-file={reports / 'evals.log'}",
+            "--log-file-level=INFO",
+            "--log-file-mode=w",
+        ])
+        print(f"Saving eval reports to {reports}", flush=True)
     return subprocess.run(
-        [sys.executable, "-m", "pytest", "tests/e2e/test_agentic_chat_live.py"],
+        command,
         cwd=ROOT_DIR,
         env=test_env,
         check=False,
@@ -92,7 +103,9 @@ def local_dependencies(with_bedrock: bool):
                 subprocess.run(["make", "dev:deps-stop"], cwd=ROOT_DIR, check=True)
 
 
-def run_live_tests(port: int, with_bedrock: bool) -> int:
+def run_live_tests(
+    port: int, with_bedrock: bool, test_path: str = "tests/e2e/test_agentic_chat_live.py"
+) -> int:
     existing_url = os.environ.get("AGENTIC_CHAT_BASE_URL")
     if existing_url:
         if with_bedrock:
@@ -102,7 +115,7 @@ def run_live_tests(port: int, with_bedrock: bool) -> int:
                 "or omit WITH_BEDROCK_TEMP_API_KEY to test an existing endpoint."
             )
         print(f"Testing the existing agent at {existing_url}", flush=True)
-        return run_smoke_test(existing_url)
+        return run_pytest(existing_url, test_path)
 
     with local_dependencies(with_bedrock):
         # Match uv --env-file behavior: shell variables take precedence over the file.
@@ -147,7 +160,7 @@ def run_live_tests(port: int, with_bedrock: bool) -> int:
                     )
                     wait_until_ready(f"{base_url}/health", process=agent_process)
 
-                return run_smoke_test(base_url)
+                return run_pytest(base_url, test_path)
             finally:
                 if agent_process is not None and agent_process.poll() is None:
                     print("Stopping the chat agent started for this test...", flush=True)
@@ -167,10 +180,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--with-bedrock", action="store_true")
+    parser.add_argument("--evals", action="store_true", help="Run arithmetic evals instead of the smoke test")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, handle_termination)
     try:
-        raise SystemExit(run_live_tests(args.port, args.with_bedrock))
+        test_path = "tests/evals" if args.evals else "tests/e2e/test_agentic_chat_live.py"
+        raise SystemExit(run_live_tests(args.port, args.with_bedrock, test_path))
     except KeyboardInterrupt:
         print("Live test interrupted.", file=sys.stderr)
         raise SystemExit(130) from None
