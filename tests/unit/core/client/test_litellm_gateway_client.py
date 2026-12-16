@@ -6,6 +6,7 @@ testing the HTTP communication functionality with mocked responses.
 """
 
 import pytest
+import importlib
 import json
 import sys
 import os
@@ -15,8 +16,9 @@ from typing import Dict, Any
 # Add the source directory to the path so we can import the modules
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../../../', 'src'))
 
+from agentic_platform.core.client.llm_gateway import litellm_gateway_client
 from agentic_platform.core.client.llm_gateway.litellm_gateway_client import LiteLLMGatewayClient
-from agentic_platform.core.models.llm_models import LLMRequest, LLMResponse, Usage
+from agentic_platform.core.models.llm_models import LLMRequest, LLMResponse, Usage, LiteLLMClientInfo
 from agentic_platform.core.models.embedding_models import EmbedRequest, EmbedResponse
 from agentic_platform.core.models.memory_models import Message, TextContent
 
@@ -28,21 +30,20 @@ class TestLiteLLMGatewayClient:
         """Set up test fixtures"""
         # Store original environment variables
         self.original_endpoint = os.environ.get('LITELLM_API_ENDPOINT')
-        self.original_key = os.environ.get('LITELLM_MASTER_KEY')
+        self.original_key = os.environ.get('LITELLM_KEY')
+        self.original_client_endpoint = litellm_gateway_client.LITELLM_API_ENDPOINT
+        self.original_client_key = litellm_gateway_client.LITELLM_API_KEY
         
         # Clear environment variables to ensure clean state
         if 'LITELLM_API_ENDPOINT' in os.environ:
             del os.environ['LITELLM_API_ENDPOINT']
-        if 'LITELLM_MASTER_KEY' in os.environ:
-            del os.environ['LITELLM_MASTER_KEY']
+        if 'LITELLM_KEY' in os.environ:
+            del os.environ['LITELLM_KEY']
         
         # Reload the module to pick up the cleared environment variables
-        import importlib
-        import agentic_platform.core.client.llm_gateway.litellm_gateway_client
-        importlib.reload(agentic_platform.core.client.llm_gateway.litellm_gateway_client)
-        from agentic_platform.core.client.llm_gateway.litellm_gateway_client import LiteLLMGatewayClient
-        
-        self.client = LiteLLMGatewayClient(api_key="test-key")
+        importlib.reload(litellm_gateway_client)
+
+        self.client = litellm_gateway_client.LiteLLMGatewayClient(api_key="test-key")
         
         # Sample request
         self.sample_request = LLMRequest(
@@ -89,9 +90,13 @@ class TestLiteLLMGatewayClient:
             del os.environ['LITELLM_API_ENDPOINT']
             
         if self.original_key is not None:
-            os.environ['LITELLM_MASTER_KEY'] = self.original_key
-        elif 'LITELLM_MASTER_KEY' in os.environ:
-            del os.environ['LITELLM_MASTER_KEY']
+            os.environ['LITELLM_KEY'] = self.original_key
+        elif 'LITELLM_KEY' in os.environ:
+            del os.environ['LITELLM_KEY']
+
+        # Restore the configuration cached by the client module at import time.
+        litellm_gateway_client.LITELLM_API_ENDPOINT = self.original_client_endpoint
+        litellm_gateway_client.LITELLM_API_KEY = self.original_client_key
     
     def test_init_with_api_key(self):
         """Test client initialization with API key"""
@@ -103,15 +108,12 @@ class TestLiteLLMGatewayClient:
         """Test client initialization with environment variables"""
         with patch.dict('os.environ', {
             'LITELLM_API_ENDPOINT': 'http://custom-endpoint:8000',
-            'LITELLM_MASTER_KEY': 'env-key'
+            'LITELLM_KEY': 'env-key'
         }):
             # Need to reload the module to pick up new env vars
-            import importlib
-            import agentic_platform.core.client.llm_gateway.litellm_gateway_client
-            importlib.reload(agentic_platform.core.client.llm_gateway.litellm_gateway_client)
-            from agentic_platform.core.client.llm_gateway.litellm_gateway_client import LiteLLMGatewayClient
-            
-            client = LiteLLMGatewayClient()
+            importlib.reload(litellm_gateway_client)
+
+            client = litellm_gateway_client.LiteLLMGatewayClient()
             assert client.api_key == "env-key"
             assert client.api_endpoint == "http://custom-endpoint:8000"
     
@@ -124,12 +126,13 @@ class TestLiteLLMGatewayClient:
         }
         assert headers == expected_headers
     
-    def test_get_headers_with_auth_token(self):
-        """Test header generation with auth token from context"""
+    def test_get_headers_uses_api_key_when_context_token_is_set(self):
+        """Test that configured LiteLLM credentials are used with a context token present."""
         # Import the context module and set the token directly
-        from agentic_platform.core.context.request_context import set_auth_token
+        from agentic_platform.core.context.request_context import get_auth_token, set_auth_token
         
         # Set the auth token in the context
+        original_token = get_auth_token()
         set_auth_token("context-token")
         
         try:
@@ -138,12 +141,12 @@ class TestLiteLLMGatewayClient:
             headers = client._get_headers()
             expected_headers = {
                 "Content-Type": "application/json",
-                "Authorization": "Bearer context-token"
+                "Authorization": "Bearer test-key"
             }
             assert headers == expected_headers
         finally:
             # Clean up the context
-            set_auth_token(None)
+            set_auth_token(original_token)
     
     @patch('agentic_platform.core.converter.litellm_converters.LiteLLMResponseConverter.to_llm_response')
     @patch('agentic_platform.core.converter.litellm_converters.LiteLLMRequestConverter.convert_llm_request')
@@ -389,21 +392,16 @@ class TestLiteLLMGatewayClient:
         """Test get_client method"""
         client_info = self.client.get_client()
         
-        assert isinstance(client_info, dict)
-        assert "api_endpoint" in client_info
-        assert "headers" in client_info
-        assert client_info["api_endpoint"] == "http://localhost:4000"
-        assert client_info["headers"]["Authorization"] == "Bearer test-key"
+        assert isinstance(client_info, LiteLLMClientInfo)
+        assert client_info.api_endpoint == "http://localhost:4000/v1"
+        assert client_info.api_key == "test-key"
     
-    def test_get_openai_client(self):
-        """Test get_openai_client returns properly configured AsyncOpenAI client"""
-        from openai import AsyncOpenAI
-        
-        openai_client = self.client.get_openai_client()
-        
-        # Verify it's an AsyncOpenAI instance
-        assert isinstance(openai_client, AsyncOpenAI)
-        
-        # Verify the configuration (OpenAI client adds trailing slash)
-        assert str(openai_client.base_url) == "http://localhost:4000/v1/"
-        assert openai_client.api_key == "test-key"
+    def test_explicit_api_key_takes_precedence_over_env_key(self):
+        """Test that an explicit API key takes precedence over LITELLM_KEY."""
+        with patch.dict('os.environ', {'LITELLM_KEY': 'env-key'}):
+            importlib.reload(litellm_gateway_client)
+
+            client = litellm_gateway_client.LiteLLMGatewayClient(api_key="custom-key")
+
+            assert client.api_key == "custom-key"
+            assert client._get_headers()["Authorization"] == "Bearer custom-key"

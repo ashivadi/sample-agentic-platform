@@ -1,7 +1,11 @@
 import pytest
+from importlib.util import find_spec
 import os
 from unittest.mock import Mock, MagicMock, patch, AsyncMock
 from typing import List
+
+if find_spec("agentic_platform.agent.pydanticai_agent") is None:
+    pytest.skip("pydanticai_agent implementation is absent from this checkout", allow_module_level=True)
 
 from agentic_platform.agent.pydanticai_agent.pyai_agent import PyAIAgent
 from agentic_platform.core.models.api_models import AgenticRequest, AgenticResponse

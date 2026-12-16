@@ -13,6 +13,10 @@ from agentic_platform.service.memory_gateway.client.memory.memory_client import 
 
 class TestMemoryClient:
     """Test MemoryClient - a delegation layer to PGMemoryClient"""
+
+    @pytest.fixture(autouse=True)
+    def use_postgres_provider(self, monkeypatch):
+        monkeypatch.setenv("MEMORY_PROVIDER", "postgres")
     
     @patch('agentic_platform.service.memory_gateway.client.memory.memory_client.PGMemoryClient.get_session_context')
     def test_get_session_context_delegates_to_pg_client(self, mock_pg_get_session):
@@ -158,4 +162,4 @@ class TestMemoryClient:
             MemoryClient.get_memories(request)
         
         # Verify the call was made
-        mock_pg_get_memories.assert_called_once_with(request) 
+        mock_pg_get_memories.assert_called_once_with(request)

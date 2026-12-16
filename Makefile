@@ -14,7 +14,12 @@ help:
 	@echo ""
 	@echo "Setup & Testing:"
 	@echo "  make install              Install dependencies"
-	@echo "  make test                 Run all tests"
+	@echo "  make test                 Run local tests (live test skipped)"
+	@echo "  make test LIVE=1          Run local tests, start chat dependencies and agent, then smoke-test Bedrock"
+	@echo "  AWS_PROFILE=default AWS_REGION=us-west-2 make test LIVE=1 WITH_BEDROCK_TEMP_API_KEY=1"
+	@echo "                            Also generate a temporary Bedrock key and reload LiteLLM"
+	@echo "  make test LIVE=1 PORT=8081 Use another local agent port"
+	@echo "                            Test-started agents and containers are cleaned up automatically"
 	@echo "  make test-unit            Run unit tests only"
 	@echo "  make test-cov             Run tests with coverage"
 	@echo "  make lint                 Run linter"
@@ -22,7 +27,7 @@ help:
 	@echo ""
 	@echo "Run Locally:"
 	@echo "  make dev:envsetup                  Create local Compose and agentic_chat .env files"
-	@echo "  make dev:envsetup WITH_BEDROCK=1   Also generate a short-lived Bedrock token"
+	@echo "  make dev:envsetup WITH_BEDROCK_TEMP_API_KEY=1   Also generate a short-lived Bedrock token"
 	@echo "  make dev:deps                      Start local dependencies (Postgres, Redis, LiteLLM, etc.)"
 	@echo "  make dev:deps-stop                 Stop local dependencies"
 	@echo "  make dev <name> [PORT=<port>]      Run agent or MCP server locally"
@@ -49,8 +54,22 @@ help:
 install:
 	uv sync
 
+# Local tests require no running services:
+#   make test
+# Start Docker first, then run local tests and an automatically managed live test:
+#   make test LIVE=1
+# Generate a fresh temporary Bedrock key using your host AWS credentials:
+#   AWS_PROFILE=default AWS_REGION=us-west-2 make test LIVE=1 WITH_BEDROCK_TEMP_API_KEY=1
+# Override the agent model or port when the runner starts a new agent:
+#   AGENTIC_CHAT_MODEL_ID=amazon.ergo-1.0 make test LIVE=1 PORT=8081
+# A healthy existing agent is reused. Test-started agents and containers are cleaned up.
+# A stack started entirely by the test is shut down with make dev:deps-stop.
+# Services already running before the test are preserved, along with data volumes.
 test:
-	uv run pytest
+	LIVE=0 uv run pytest
+ifeq ($(LIVE),1)
+	uv run python scripts/run_live_tests.py --port "$(PORT)" $(if $(filter 1,$(WITH_BEDROCK_TEMP_API_KEY)),--with-bedrock)
+endif
 
 test-unit:
 	uv run pytest tests/unit/
@@ -74,7 +93,7 @@ security:
 #==============================================================================
 
 dev\:envsetup:
-	uv run python scripts/setup_dev_env.py $(if $(filter 1,$(WITH_BEDROCK)),--with-bedrock)
+	uv run python scripts/setup_dev_env.py $(if $(filter 1,$(WITH_BEDROCK_TEMP_API_KEY)),--with-bedrock)
 
 # make dev:deps
 dev\:deps:

@@ -136,12 +136,12 @@ make clean
 make dev:envsetup
 
 # Optional: use your host AWS profile to generate a short-lived Bedrock token
-# AWS_PROFILE=my-profile AWS_REGION=us-west-2 make dev:envsetup WITH_BEDROCK=1
+AWS_PROFILE=default AWS_REGION=us-west-2 make dev:envsetup WITH_BEDROCK_TEMP_API_KEY=1
 
 # Start supporting services (Postgres, Redis, LiteLLM, Memory Gateway)
 make dev:deps
 
-# Run the chat agent with Amazon Ergo and leave it running
+# Run the chat agent with the default model and leave it running
 make dev agentic_chat # uses AGENTIC_CHAT_MODEL_ID=anthropic.claude-sonnet-5-5 by default
 
 # To use another model, run one of these commands instead
@@ -164,6 +164,24 @@ curl --fail-with-body http://localhost:8080/invoke \
   -d '{"message":{"role":"user","content":[{"type":"text","text":"What is 17 times 23?"}]}}'
 ```
 
+To run the local test suite, use `make test`. Tests for the absent `diy_agent` and `pydanticai_agent` implementations are skipped until those packages are available again.
+
+With Docker running, use the same command to run local tests and automatically start the services needed for a live Bedrock smoke test:
+
+```bash
+make test LIVE=1
+
+# Also generate a fresh temporary Bedrock key from your host AWS credentials, if above fails due to creds
+AWS_PROFILE=default AWS_REGION=us-west-2 make test LIVE=1 WITH_BEDROCK_TEMP_API_KEY=1
+
+# Use another model and port for an agent started by the test runner
+AGENTIC_CHAT_MODEL_ID=amazon.ergo-1.0 make test LIVE=1 PORT=8081
+```
+
+Local tests run first. If they pass, the runner creates any missing env files, optionally generates the temporary key, starts Postgres, Redis, and LiteLLM, and waits for LiteLLM readiness. Generating a new key also recreates LiteLLM so it loads the refreshed credentials. The runner reuses a healthy agent at `http://localhost:8080` or starts one using the configured model and `PORT`. It checks `/health` and `/invoke` and requires working Bedrock credentials in LiteLLM.
+
+After success, failure, or interruption, the runner stops its agent and stops and removes the Compose containers it started. A stack started entirely by the test is shut down with `make dev:deps-stop`. Services that were already running before the test stay running, and named data volumes are preserved. Set `AGENTIC_CHAT_BASE_URL` to test an existing endpoint directly, with its services and credentials already configured. The live test is skipped during a normal `make test` run.
+
 To try the MCP server as well, run this from the repository root in another terminal:
 
 ```bash
@@ -179,7 +197,7 @@ make dev:deps-stop
 
 `make dev:envsetup` uses the root and `agentic_chat` `env.example` files and shares a local LiteLLM key between them. It preserves any existing `.env` files and reports missing or mismatched keys.
 
-With `WITH_BEDROCK=1`, the command uses your active host AWS credentials and writes a short-lived token and its region to the root `.env`. Replace `my-profile` and `us-east-1` with your profile and Bedrock region. Omit `AWS_PROFILE` to use your default credentials. The token is valid for up to one hour and may expire sooner if the AWS session ends. To refresh it, rerun the opt-in command and run `docker compose up -d --no-deps --force-recreate litellm` if LiteLLM is already running.
+With `WITH_BEDROCK_TEMP_API_KEY=1`, the command uses your active host AWS credentials and writes a short-lived token and its region to the root `.env`. Replace `default` and `us-west-2` with your profile and Bedrock region. Omit `AWS_PROFILE` to use your default credentials. The token is valid for up to one hour and may expire sooner if the AWS session ends. To refresh it, rerun the opt-in command and run `docker compose up -d --no-deps --force-recreate litellm` if LiteLLM is already running.
 
 Run `make help` to see all available commands.
 
