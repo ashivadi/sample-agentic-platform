@@ -1,16 +1,20 @@
 """Controller for handling agentic chat requests."""
 
 import logging
+import os
 from typing import AsyncGenerator
 
-from agentic_platform.core.models.api_models import AgenticRequest, AgenticResponse
-from agentic_platform.core.models.streaming_models import StreamEvent
 from agentic_platform.agent.agentic_chat.agent.agentic_chat_agent import StrandsAgenticChatAgent
+from agentic_platform.core.models.api_models import AgenticRequest, AgenticResponse
+from agentic_platform.core.models.model_config import SONNET_LITELLM_MODEL_ID
+from agentic_platform.core.models.streaming_models import StreamEvent
 
 logger = logging.getLogger(__name__)
 
 # Module-level agent instance
-agent = StrandsAgenticChatAgent()
+agent = StrandsAgenticChatAgent(
+    model_id=os.getenv("AGENTIC_CHAT_MODEL_ID") or SONNET_LITELLM_MODEL_ID,
+)
 
 
 async def invoke(request: AgenticRequest) -> AgenticResponse:

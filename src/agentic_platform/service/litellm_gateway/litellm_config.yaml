@@ -1,7 +1,27 @@
 model_list:
-  - model_name: anthropic.claude-sonnet-4-20250514-v1:0
+  - model_name: anthropic.claude-sonnet-5-5
     litellm_params:
-      model: bedrock/converse/us.anthropic.claude-sonnet-4-20250514-v1:0
+      model: bedrock/converse/global.anthropic.claude-sonnet-5-5
+      api_key: os.environ/AWS_BEARER_TOKEN_BEDROCK
+
+  - model_name: anthropic.claude-opus-5-5
+    litellm_params:
+      model: bedrock/converse/us.anthropic.claude-opus-5-5
+      api_key: os.environ/AWS_BEARER_TOKEN_BEDROCK
+
+  - model_name: amazon.ergo-1.0
+    litellm_params:
+      model: bedrock/converse/us.amazon.ergo-1.0
+      api_key: os.environ/AWS_BEARER_TOKEN_BEDROCK
+
+  - model_name: openai.gpt-6.2-astra
+    litellm_params:
+      model: bedrock/converse/us.openai.gpt-6.2-astra
+      api_key: os.environ/AWS_BEARER_TOKEN_BEDROCK
+
+  - model_name: openai.gpt-6.2-sol
+    litellm_params:
+      model: bedrock/converse/us.openai.gpt-6.2-sol
       api_key: os.environ/AWS_BEARER_TOKEN_BEDROCK
 
   - model_name: anthropic.claude-sonnet-4-5-20250929-v1:0
@@ -59,6 +79,9 @@ general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
 
 router_settings:
+  model_group_alias:
+    # Keep local agents using the retired Sonnet 4 name routable.
+    anthropic.claude-sonnet-4-20250514-v1:0: anthropic.claude-sonnet-5-5
   redis_host: redis
   redis_password: redis
   redis_port: 6379

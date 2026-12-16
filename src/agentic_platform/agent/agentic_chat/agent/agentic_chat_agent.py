@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 class StrandsAgenticChatAgent:
     """Agent implementation using Strands framework."""
 
-    def __init__(self):
+    def __init__(self, model_id: str = SONNET_LITELLM_MODEL_ID):
         """Initialize the agent with the Strands framework."""
 
         # Grab the proxy URL from our gateway client. 
@@ -32,7 +32,7 @@ class StrandsAgenticChatAgent:
         # to use the proxy so it's preferred to use the OpenAIModel type when calling
         # the actual proxy vs. just using the SDK. 
         self.model = OpenAIModel(
-            model_id=SONNET_LITELLM_MODEL_ID,
+            model_id=model_id,
             client_args={
                 "api_key": litellm_info.api_key,
                 "base_url": litellm_info.api_endpoint,
@@ -84,4 +84,3 @@ class StrandsAgenticChatAgent:
                 error=str(e)
             )
             yield error_event
-               

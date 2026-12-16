@@ -130,19 +130,56 @@ Prerequisites: [Python 3.12](https://www.python.org/), [uv](https://github.com/a
 git clone https://github.com/aws-samples/sample-agentic-platform.git
 cd sample-agentic-platform
 uv sync
+make clean
+
+# Generate the local .env files for Compose and agentic_chat
+make dev:envsetup
+
+# Optional: use your host AWS profile to generate a short-lived Bedrock token
+# AWS_PROFILE=my-profile AWS_REGION=us-west-2 make dev:envsetup WITH_BEDROCK=1
 
 # Start supporting services (Postgres, Redis, LiteLLM, Memory Gateway)
 make dev:deps
 
-# Run an agent
-make dev agentic_chat
+# Run the chat agent with Amazon Ergo and leave it running
+make dev agentic_chat # uses AGENTIC_CHAT_MODEL_ID=anthropic.claude-sonnet-5-5 by default
 
+# To use another model, run one of these commands instead
+# AGENTIC_CHAT_MODEL_ID=anthropic.claude-sonnet-5-5 make dev agentic_chat
+# AGENTIC_CHAT_MODEL_ID=amazon.ergo-1.0 make dev agentic_chat
+# AGENTIC_CHAT_MODEL_ID=anthropic.claude-opus-5-5 make dev agentic_chat
+# AGENTIC_CHAT_MODEL_ID=openai.gpt-6.2-astra make dev agentic_chat
+# AGENTIC_CHAT_MODEL_ID=openai.gpt-6.2-sol make dev agentic_chat
+```
+
+Set `AGENTIC_CHAT_MODEL_ID` to any model alias in the local LiteLLM config. If the variable is unset in both your shell and the agent’s `.env`, the agent uses Sonnet 5.5.
+
+Once the agent starts, run these commands in a second terminal. The health check confirms the agent is listening. The chat request also requires LiteLLM to have working Amazon Bedrock credentials.
+
+```bash
+curl --fail-with-body http://localhost:8080/health
+
+curl --fail-with-body http://localhost:8080/invoke \
+  -H 'Content-Type: application/json' \
+  -d '{"message":{"role":"user","content":[{"type":"text","text":"What is 17 times 23?"}]}}'
+```
+
+To try the MCP server as well, run this from the repository root in another terminal:
+
+```bash
 # Run an MCP server
 make dev:mcp bedrock_kb_mcp_server
+```
 
-# Stop supporting services when done
+When you’re done, stop the foreground processes with `Ctrl+C`, then run this from the repository root:
+
+```bash
 make dev:deps-stop
 ```
+
+`make dev:envsetup` uses the root and `agentic_chat` `env.example` files and shares a local LiteLLM key between them. It preserves any existing `.env` files and reports missing or mismatched keys.
+
+With `WITH_BEDROCK=1`, the command uses your active host AWS credentials and writes a short-lived token and its region to the root `.env`. Replace `my-profile` and `us-east-1` with your profile and Bedrock region. Omit `AWS_PROFILE` to use your default credentials. The token is valid for up to one hour and may expire sooner if the AWS session ends. To refresh it, rerun the opt-in command and run `docker compose up -d --no-deps --force-recreate litellm` if LiteLLM is already running.
 
 Run `make help` to see all available commands.
 
