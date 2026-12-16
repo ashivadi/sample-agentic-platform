@@ -1,7 +1,7 @@
 # Makefile for the Agentic Platform
 # Run `make help` to see available commands
 
-.PHONY: help install test test-unit test-cov lint security labs clean
+.PHONY: help install test test-unit test-cov lint security labs clean dev\:envsetup
 
 PORT ?= 8080
 
@@ -21,6 +21,8 @@ help:
 	@echo "  make security             Run gitleaks"
 	@echo ""
 	@echo "Run Locally:"
+	@echo "  make dev:envsetup                  Create local Compose and agentic_chat .env files"
+	@echo "  make dev:envsetup WITH_BEDROCK=1   Also generate a short-lived Bedrock token"
 	@echo "  make dev:deps                      Start local dependencies (Postgres, Redis, LiteLLM, etc.)"
 	@echo "  make dev:deps-stop                 Stop local dependencies"
 	@echo "  make dev <name> [PORT=<port>]      Run agent or MCP server locally"
@@ -38,7 +40,7 @@ help:
 	@echo ""
 	@echo "Other:"
 	@echo "  make labs                 Start Jupyter Lab"
-	@echo "  make clean                Clean cache files"
+	@echo "  make clean                Remove cache files and local Compose and agentic_chat .env files"
 
 #==============================================================================
 # Setup & Testing
@@ -70,6 +72,9 @@ security:
 #==============================================================================
 # Run Locally
 #==============================================================================
+
+dev\:envsetup:
+	uv run python scripts/setup_dev_env.py $(if $(filter 1,$(WITH_BEDROCK)),--with-bedrock)
 
 # make dev:deps
 dev\:deps:
@@ -148,6 +153,7 @@ labs:
 	uv run jupyter lab
 
 clean:
+	rm -f -- .env src/agentic_platform/agent/agentic_chat/.env
 	find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 	find . -type d -name ".pytest_cache" -exec rm -rf {} + 2>/dev/null || true
 	find . -type f -name "*.pyc" -delete 2>/dev/null || true

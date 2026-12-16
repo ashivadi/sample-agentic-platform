@@ -50,7 +50,7 @@ services:
       - "4000:4000"
     volumes:
       - ./src/agentic_platform/service/litellm_gateway/litellm_config.yaml:/app/config.yaml
-      - ${HOME}/.aws:/home/appuser/.aws:ro
+      - ${HOME}/.aws:/app/.aws:ro
     env_file:
       - .env
     environment:
@@ -65,7 +65,7 @@ services:
   memory-gateway:
     build:
       context: .
-      dockerfile: docker/memory-gateway/Dockerfile
+      dockerfile: src/agentic_platform/service/memory_gateway/Dockerfile
     ports:
       - "4001:8000"
     env_file:
@@ -73,9 +73,11 @@ services:
     environment:
       # Override specific values for local Docker setup
       - PG_CONNECTION_URL=postgres:5432
+      # The token in the shared .env is for LiteLLM only.
+      - AWS_BEARER_TOKEN_BEDROCK=
     volumes:
       # Mount AWS credentials and config for automatic credential discovery
-      - ${HOME}/.aws:/home/appuser/.aws:ro
+      - ${HOME}/.aws:/app/.aws:ro
     depends_on:
       - postgres
     restart: unless-stopped
